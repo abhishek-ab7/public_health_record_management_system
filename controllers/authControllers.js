@@ -43,20 +43,28 @@ module.exports.auth = async (req, res) => {
     if (token) {
       jwt.verify(token, process.env.SECRET_KEY, async (err, decodedToken) => {
         if (err) {
-          res.status(100).json({ msg: "Proceed to login" });
+          return res.status(100).json({ msg: "Proceed to login" });
         } else {
-          const admin = await Admin.findById(decodedToken.id);
-          const patient = await Patient.findById(decodedToken.id);
-          const doctor = await Doctor.findById(decodedToken.id);
-          if (admin) {
-            res.status(200).json({ msg: "Admin Login Found" });
+          // ⚡ Bolt: Optimize by running queries concurrently and using .exists() instead of fetching full documents
+          // This reduces database round-trips from 3 sequential queries to 3 parallel ones
+          // and skips Mongoose document instantiation since we only need existence check.
+          const [adminExists, patientExists, doctorExists] = await Promise.all([
+            Admin.exists({ _id: decodedToken.id }),
+            Patient.exists({ _id: decodedToken.id }),
+            Doctor.exists({ _id: decodedToken.id })
+          ]);
+
+          if (adminExists) {
+            return res.status(200).json({ msg: "Admin Login Found" });
           }
-          if (patient) {
-            res.status(200).json({ msg: "Patient Login Found" });
+          if (patientExists) {
+            return res.status(200).json({ msg: "Patient Login Found" });
           }
-          if (doctor) {
-            res.status(200).json({ msg: "Doctor Login Found" });
+          if (doctorExists) {
+            return res.status(200).json({ msg: "Doctor Login Found" });
           }
+
+          return res.status(100).json({ msg: "Proceed to login" });
         }
       });
     } else {
